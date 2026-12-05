@@ -351,20 +351,49 @@ export const buildRoutes = (): Hono => {
     }
   });
 
-  /** 按歌单 id 整单替换播放 */
+  /** 取在线歌单的完整曲目列表（不改变播放） */
+  api.get("/playlist/tracks", async (c) => {
+    const platform = (c.req.query("platform") ?? "netease") as Platform;
+    const id = c.req.query("id")?.trim();
+    if (!id) return c.json({ error: "id required" }, 400);
+    if (!PLAYLIST_PLATFORMS.includes(platform)) {
+      return c.json({ error: "platform (netease|qqmusic|kugou) required" }, 400);
+    }
+    try {
+      const detail = await fetchPlaylistTracks(platform, id);
+      return c.json({
+        platform,
+        id,
+        name: detail.name,
+        cover: detail.cover,
+        total: detail.tracks.length,
+        tracks: detail.tracks,
+      });
+    } catch (error) {
+      return fail(c, error);
+    }
+  });
+
+  /** 按歌单 id 整单替换播放，可从第 index 首开始 */
   api.post("/play-playlist", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { platform?: string; id?: string } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      platform?: string;
+      id?: string;
+      index?: number;
+    } | null;
     const platform = (body?.platform ?? "netease") as Platform;
     const id = body?.id?.trim();
     if (!id) return c.json({ error: "id required" }, 400);
     if (!PLAYLIST_PLATFORMS.includes(platform)) {
       return c.json({ error: "platform (netease|qqmusic|kugou) required" }, 400);
     }
+    const index = Number.isInteger(body?.index) && (body?.index ?? 0) >= 0 ? (body?.index ?? 0) : 0;
     try {
       const { name, tracks } = await fetchPlaylistTracks(platform, id);
       if (tracks.length === 0) return c.json({ error: "歌单为空" }, 404);
       playerControl.playQueue(tracks);
-      return c.json({ ok: true, platform, id, name, count: tracks.length });
+      if (index > 0 && index < tracks.length) playerControl.playAt(index);
+      return c.json({ ok: true, platform, id, name, count: tracks.length, index });
     } catch (error) {
       return fail(c, error);
     }
