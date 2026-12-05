@@ -22,16 +22,22 @@ import {
   getTrackCount,
 } from "@main/database";
 import {
+  fetchPlaylistTracks,
+  listPlaylists,
   onlineSearchSchema,
   queueQuerySchema,
   searchLibrary,
   searchOnline,
   trackSchema,
 } from "@main/services/music";
+import type { Platform } from "@shared/types/platform";
 import { getWsClientCount } from "./broadcast";
 
 /** 一次替换队列允许的最大曲目数 */
 const MAX_QUEUE_TRACKS = 2000;
+
+/** 在线歌单支持的平台 */
+const PLAYLIST_PLATFORMS: Platform[] = ["netease", "qqmusic", "kugou"];
 
 /** 统一的错误响应 */
 const fail = (c: Context, error: unknown) => {
@@ -328,6 +334,40 @@ export const buildRoutes = (): Hono => {
       return c.json({ error: "platform (netease|qqmusic|kugou) and query required" }, 400);
     }
     return c.json(await searchOnline(parsed.data));
+  });
+
+  // ---------- 在线歌单 ----------
+
+  /** 列出当前账号的在线歌单 */
+  api.get("/playlists", async (c) => {
+    const platform = (c.req.query("platform") ?? "netease") as Platform;
+    if (!PLAYLIST_PLATFORMS.includes(platform)) {
+      return c.json({ error: "platform (netease|qqmusic|kugou) required" }, 400);
+    }
+    try {
+      return c.json({ platform, playlists: await listPlaylists(platform) });
+    } catch (error) {
+      return fail(c, error);
+    }
+  });
+
+  /** 按歌单 id 整单替换播放 */
+  api.post("/play-playlist", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { platform?: string; id?: string } | null;
+    const platform = (body?.platform ?? "netease") as Platform;
+    const id = body?.id?.trim();
+    if (!id) return c.json({ error: "id required" }, 400);
+    if (!PLAYLIST_PLATFORMS.includes(platform)) {
+      return c.json({ error: "platform (netease|qqmusic|kugou) required" }, 400);
+    }
+    try {
+      const { name, tracks } = await fetchPlaylistTracks(platform, id);
+      if (tracks.length === 0) return c.json({ error: "歌单为空" }, 404);
+      playerControl.playQueue(tracks);
+      return c.json({ ok: true, platform, id, name, count: tracks.length });
+    } catch (error) {
+      return fail(c, error);
+    }
   });
 
   // 兼容：读取队列时用的分页参数校验（保持与 MCP 一致的错误码）

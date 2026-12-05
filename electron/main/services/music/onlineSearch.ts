@@ -19,7 +19,7 @@ const NETEASE_EXPLICIT_MARK = 1 << 20;
  * @param song - NCM 歌曲
  * @returns 统一歌曲信息
  */
-const neteaseToTrack = (song: NeteaseSong): Track => {
+export const neteaseToTrack = (song: NeteaseSong): Track => {
   const album = song.al ?? song.album;
   const artists = song.ar ?? song.artists ?? [];
   const cover = sizedNeteaseCover(album?.picUrl, 300);
@@ -51,7 +51,7 @@ const qqCover = (mid: string, size: number): string =>
  * @param song - QM 歌曲
  * @returns 统一歌曲信息
  */
-const qqMusicToTrack = (song: QMSong): Track => {
+export const qqMusicToTrack = (song: QMSong): Track => {
   const cover = song.albumMid ? qqCover(song.albumMid, 300) : undefined;
   return {
     id: song.mid || song.id,
@@ -72,7 +72,7 @@ const qqMusicToTrack = (song: QMSong): Track => {
  * @param song - KG 歌曲
  * @returns 统一歌曲信息
  */
-const kugouToTrack = (song: KGSong): Track => ({
+export const kugouToTrack = (song: KGSong): Track => ({
   id: song.hash || song.id,
   source: "kugou",
   title: song.name,

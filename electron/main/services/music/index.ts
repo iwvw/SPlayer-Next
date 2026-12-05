@@ -64,3 +64,6 @@ export const searchLibrary = (query: string, limit = 20): { total: number; track
   const tracks = matches.slice(0, input.limit);
   return { total: matches.length, tracks };
 };
+
+export { fetchPlaylistTracks, listPlaylists } from "./playlist";
+export type { PlaylistSummary, PlaylistTracks } from "./playlist";
