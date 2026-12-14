@@ -1,8 +1,16 @@
 import os from "os";
+import type { LyricFormat } from "lyric-kit";
 import type { PlaybackQueueSnapshot } from "@shared/types/music";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
-import type { ExternalApiStatus, McpStatus, TaskbarLyricSettings } from "@shared/types/settings";
+import type {
+  ConfigApi,
+  DesktopLyricSettings,
+  DynamicIslandSettings,
+  ExternalApiStatus,
+  McpStatus,
+  TaskbarLyricSettings,
+} from "@shared/types/settings";
 import type {
   PluginInfo,
   PluginGrant,
@@ -44,7 +52,7 @@ import type {
   AutoMixComponentStatus,
   AutoMixComponentId,
   AutoMixPrepareOptions,
-  TransitionMode,
+  PlaybackTransitionMode,
 } from "@shared/types/automix";
 
 /** 订阅主进程推送的事件 */
@@ -59,7 +67,7 @@ const subscribe = <T>(channel: string, callback: (data: T) => void): (() => void
  * @returns nsis | portable | appx | dmg | appimage
  */
 const getInstallType = (): "nsis" | "portable" | "appx" | "dmg" | "appimage" => {
-  if (process.env.PORTABLE_EXECUTABLE_DIR) return "portable";
+  if (process.env.SPLAYER_PORTABLE === "1") return "portable";
   if (process.execPath.includes("WindowsApps")) return "appx";
   if (process.platform === "darwin") return "dmg";
   if (process.platform === "linux") return "appimage";
@@ -99,14 +107,9 @@ const api = {
     getAll: () => ipcRenderer.invoke("config:getAll"),
     reset: () => ipcRenderer.invoke("config:reset"),
     replaceAll: (config: unknown) => ipcRenderer.invoke("config:replaceAll", config),
-    exportToFile: (
-      payload: unknown,
-    ): Promise<{ ok: boolean; reason?: "canceled" | "writeFailed" }> =>
-      ipcRenderer.invoke("config:exportToFile", payload),
-    importFromFile: (): Promise<
-      { ok: true; data: unknown } | { ok: false; reason: "canceled" | "readFailed" | "parseFailed" }
-    > => ipcRenderer.invoke("config:importFromFile"),
-  },
+    exportToFile: (payload: unknown) => ipcRenderer.invoke("config:exportToFile", payload),
+    importFromFile: () => ipcRenderer.invoke("config:importFromFile"),
+  } satisfies ConfigApi,
   player: {
     /**
      * 请求主进程准备下一曲的原生槽位
@@ -146,7 +149,7 @@ const api = {
       remainingMs: number,
       preference: TransitionPreference,
       options: LoadOptions,
-      mode?: TransitionMode,
+      mode?: PlaybackTransitionMode,
     ) =>
       ipcRenderer.invoke(
         "player:transitionPrepared",
@@ -244,6 +247,13 @@ const api = {
      */
     respondQueue: (requestId: string, snapshot: PlaybackQueueSnapshot) =>
       ipcRenderer.send(`player:queue-response:${requestId}`, snapshot),
+    /**
+     * 回传外部定位请求的结果
+     * @param requestId - 定位请求标识
+     * @param success - 是否已定位到目标位置
+     */
+    respondSeek: (requestId: string, success: boolean) =>
+      ipcRenderer.send(`player:seek-response:${requestId}`, success),
     // 订阅主进程推送的播放事件
     onEvent: (callback: (event: unknown) => void) => subscribe("player:event", callback),
   },
@@ -421,10 +431,13 @@ const api = {
   },
   desktopLyric: {
     // 订阅桌面歌词配置变化
-    onConfigChange: (callback: (config: unknown) => void) =>
+    onConfigChange: (callback: (config: DesktopLyricSettings) => void) =>
       subscribe("desktopLyric:configChange", callback),
     // 将窗口高度锁定到指定像素
     setHeight: (height: number) => ipcRenderer.invoke("desktopLyric:setHeight", height),
+    // 根据排列方向更新窗口锁定边尺寸
+    setLayout: (orientation: "horizontal" | "vertical", fixedSize: number) =>
+      ipcRenderer.invoke("desktopLyric:setLayout", orientation, fixedSize),
     // 上报解锁按钮在窗口内容区内的命中区域
     setUnlockButtonBounds: (bounds: DesktopLyricUnlockButtonBounds) =>
       ipcRenderer.send("desktopLyric:setUnlockButtonBounds", bounds),
@@ -438,7 +451,7 @@ const api = {
   },
   dynamicIsland: {
     // 订阅灵动岛配置变化
-    onConfigChange: (callback: (config: unknown) => void) =>
+    onConfigChange: (callback: (config: DynamicIslandSettings) => void) =>
       subscribe("dynamicIsland:configChange", callback),
     // 拖拽移动；只传位置，尺寸由主进程权威写回
     move: (x: number, y: number) => ipcRenderer.send("dynamicIsland:move", x, y),
@@ -573,9 +586,15 @@ const api = {
       ipcRenderer.invoke("lyrics:fetchTTMLOverlay", track, platform),
     // 按元数据搜索 AMLL TTML DB
     searchTTML: (track: unknown) => ipcRenderer.invoke("lyrics:searchTTML", track),
-    // 在本地 TTML 歌词库目录中按元信息匹配
-    matchLocalTTML: (track: unknown) => ipcRenderer.invoke("lyrics:matchLocalTTML", track),
-    // 选择本地 TTML 歌词库目录
+    /**
+     * 在本地歌词库中选择符合格式偏好的歌词
+     * @param track - 当前歌曲
+     * @param order - 格式优先级
+     * @returns 歌词原文读取结果
+     */
+    matchLocalLyric: (track: Track, order: readonly LyricFormat[]) =>
+      ipcRenderer.invoke("lyrics:matchLocalLyric", track, order),
+    // 选择本地歌词库目录
     pickLyricRepoDir: () => ipcRenderer.invoke("lyrics:pickLyricRepoDir"),
   },
   opencc: {

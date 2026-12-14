@@ -36,6 +36,7 @@ const config: Configuration = {
   directories: { buildResources: "public" },
   fileAssociations,
   afterPack: "./scripts/after-pack.ts",
+  afterAllArtifactBuild: "./scripts/after-all-artifact-build.ts",
   compression: "maximum",
   generateUpdatesFilesForAllChannels: true,
   files: [
@@ -109,9 +110,9 @@ const config: Configuration = {
   win: {
     executableName: "SPlayer-Next",
     icon: "public/icons/logo.ico",
-    artifactName: "${productName}-${version}-${arch}.${ext}",
+    artifactName: "${productName}-${version}-${arch}-portable.${ext}",
     forceCodeSigning: false,
-    target: ["nsis", "portable"],
+    target: ["nsis", "zip"],
     protocols: [{ name: "Orpheus Protocol", schemes: ["orpheus"] }],
   },
   nsis: {
@@ -132,9 +133,6 @@ const config: Configuration = {
     allowToChangeInstallationDirectory: true,
     license: "build/license.txt",
   },
-  portable: {
-    artifactName: "${productName}-${version}-${arch}-portable.${ext}",
-  },
   mac: {
     executableName: "SPlayer-Next",
     icon: "public/icons/icon.icns",
@@ -145,9 +143,11 @@ const config: Configuration = {
     darkModeSupport: true,
     category: "public.app-category.music",
     entitlementsInherit: "public/entitlements.mac.plist",
+    extraResources: [{ from: "resources/mac", to: ".", filter: ["*.lproj/InfoPlist.strings"] }],
     extendInfo: {
       NSCameraUsageDescription: "Application requests access to the device's camera.",
-      NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
+      NSMicrophoneUsageDescription: "Use the microphone to identify music playing nearby.",
+      NSAudioCaptureUsageDescription: "Capture system audio to identify music playing on this Mac.",
       NSDocumentsFolderUsageDescription:
         "Application requests access to the user's Documents folder.",
       NSDownloadsFolderUsageDescription:
@@ -172,6 +172,23 @@ const config: Configuration = {
   appImage: {
     artifactName: "${name}-${version}-${arch}.${ext}",
   },
+  deb: {
+    depends: [
+      "libgtk-3-0",
+      "libnotify4",
+      "libnss3",
+      "libxss1",
+      "libxtst6",
+      "xdg-utils",
+      "libatspi2.0-0",
+      "libuuid1",
+      "libsecret-1-0",
+      "libpipewire-0.3-0t64 | libpipewire-0.3-0",
+    ],
+  },
+  rpm: {
+    fpm: ["--depends", "libpipewire-0.3.so.0()(64bit)"],
+  },
   pacman: {
     artifactName: "${name}-${version}-${arch}.${ext}",
     depends: [
@@ -183,6 +200,7 @@ const config: Configuration = {
       "xdg-utils",
       "at-spi2-core",
       "libsecret",
+      "libpipewire",
     ],
   },
   npmRebuild: false,

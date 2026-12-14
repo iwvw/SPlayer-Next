@@ -410,5 +410,10 @@ export const buildRoutes = (): Hono => {
       : c.json({ error: "invalid queue query" }, 400);
   });
 
+  api.post("/toggle-like", (c) => {
+    playerControl.toggleLike();
+    return c.json({ ok: true });
+  });
+
   return api;
 };

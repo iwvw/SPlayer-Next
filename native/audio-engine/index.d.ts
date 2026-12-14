@@ -95,6 +95,8 @@ export declare class AudioPlayer {
   setExclusiveMode(enabled: boolean): Promise<void>
   /** 注册事件回调，Rust 侧会在状态变化、位置更新、播放结束时主动调用 */
   onEvent(callback: (event: JsPlayerEvent) => void): void
+  /** 获取当前播放代次，校验原生队列里等待推送的事件 */
+  getPlaybackGeneration(): number
   /** 当前平台是否支持原生音频设备监听 */
   supportsDeviceWatcher(): boolean
   /**
@@ -110,9 +112,10 @@ export declare class AudioPlayer {
    * @param source - 音频文件路径或网络地址
    * @param autoPlay - 是否自动播放，false 时加载后立即暂停
    * @param preparedId - 待消费的预载任务标识，未命中或不兼容时执行普通加载
+   * @param startPosition - 指定解码起点，单位为秒
    * @returns 音频元信息，复用预载时额外返回预载起点
    */
-  load(source: string, autoPlay?: boolean, preparedId?: string | undefined | null): Promise<JsMusicMetadata>
+  load(source: string, autoPlay?: boolean, preparedId?: string | undefined | null, startPosition?: number | undefined | null): Promise<JsMusicMetadata>
   /** 设置封面缓存目录（在 load 前调用一次即可） */
   setCoverCacheDir(dir: string): void
   /**
@@ -152,7 +155,7 @@ export declare class AudioPlayer {
    */
   analyzeTail(startSeconds: number, endSeconds: number): Promise<number | null>
   /**
-   * 在当前输出流中交叉切换到已准备的下一曲
+   * 在当前输出流中切换到已准备的下一曲
    * @param id - 预载槽位标识
    * @param source - 预载音源路径
    * @param remainingSeconds - 当前曲目距离有效结束的墙钟秒数
@@ -160,9 +163,10 @@ export declare class AudioPlayer {
    * @param nextEndSeconds - 下一曲的 CUE 结束位置
    * @param currentEndSeconds - 当前曲目的 CUE 结束位置
    * @param automix - 已验证的对拍交接计划，省略时使用交叉过渡
+   * @param gapless - 是否在源音频结束时直接接续
    * @returns 成功交接时返回下一曲元信息，槽位失效时返回空值
    */
-  transitionToPrepared(id: string, source: string, remainingSeconds: number, preference: string, nextEndSeconds?: number | undefined | null, currentEndSeconds?: number | undefined | null, automix?: JsAutoMixPlan | undefined | null): Promise<JsMusicMetadata | null>
+  transitionToPrepared(id: string, source: string, remainingSeconds: number, preference: string, nextEndSeconds?: number | undefined | null, currentEndSeconds?: number | undefined | null, automix?: JsAutoMixPlan | undefined | null, gapless?: boolean | undefined | null): Promise<JsMusicMetadata | null>
   /** 创建新的播放器实例 */
   constructor()
 }
@@ -325,6 +329,8 @@ export interface JsMusicMetadata {
 export interface JsPlayerEvent {
   /** 事件类型："stateChanged" | "ended" | "sourceError" | "position" | "transitionChanged" | "fftData" | "outputStalled" | "outputFailed" | "outputFallback" */
   type: string
+  /** 由事件生产者捕获的播放代次 */
+  generation: number
   /** 状态（仅 stateChanged 时有值） */
   state?: string
   /** 位置（秒，仅 position 时有值） */
