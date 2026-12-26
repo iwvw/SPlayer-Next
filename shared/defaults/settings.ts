@@ -40,6 +40,9 @@ export const defaultSystemConfig: SystemConfig = {
   },
   library: {
     scanDirs: [],
+    hiddenFolders: [],
+    minDurationMs: 30_000,
+    artistSeparators: ["/", "&", ";", ",", "×", "|", "、", "，", "feat.", "ft."],
   },
   desktopLyric: {
     orientation: "horizontal",
@@ -169,6 +172,8 @@ export const defaultSystemConfig: SystemConfig = {
     },
     neteaseScrobbleEnabled: false,
     neteaseScrobbleMode: "legacy",
+    vocalSeparationEnabled: false,
+    keepVocalBalanceOnTrackChange: true,
     registerOrpheusProtocol: false,
   },
   windowStates: {

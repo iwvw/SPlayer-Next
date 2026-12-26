@@ -34,11 +34,12 @@ import type {
   StreamingSyncState,
 } from "@shared/types/streaming";
 import type { RecognitionConfig, RecognitionEvent } from "@shared/types/recognition";
+import type { VocalBalanceState } from "@shared/types/vocalBalance";
 import type { PlayEventInput, FavoriteEventInput } from "@shared/types/stats";
 import type { TagEditRequest } from "@shared/types/tagEditor";
 import type { UpdateEvent } from "@shared/types/update";
 import type { CloudUploadProgress } from "@shared/types/cloudUpload";
-import type { MusicCommentQuery } from "@shared/types/comment";
+import type { MusicCommentQuery, MusicCommentRepliesQuery } from "@shared/types/comment";
 import type { AiModelSaveInput } from "@shared/types/ai";
 import type { DesktopLyricUnlockButtonBounds, TaskbarLyricLayoutEvent } from "@shared/types/window";
 import type {
@@ -76,6 +77,32 @@ const getInstallType = (): "nsis" | "portable" | "appx" | "dmg" | "appimage" => 
 
 // 暴露给渲染进程的自定义 API
 const api = {
+  vocalBalance: {
+    /**
+     * 读取模型安装及当前混音状态
+     * @returns 模型状态、混音比例和下载进度
+     */
+    getState: (): Promise<VocalBalanceState> => ipcRenderer.invoke("vocalBalance:getState"),
+    /**
+     * 调节伴奏与人声比例
+     * @param value - 从负一到一的混音位置
+     */
+    setBalance: (value: number): Promise<void> =>
+      ipcRenderer.invoke("vocalBalance:setBalance", value),
+    /** 下载并校验分离模型 */
+    install: (): Promise<void> => ipcRenderer.invoke("vocalBalance:install"),
+    /** 删除已安装的分离模型 */
+    remove: (): Promise<void> => ipcRenderer.invoke("vocalBalance:remove"),
+    /** 取消本次模型下载 */
+    cancelInstall: (): Promise<void> => ipcRenderer.invoke("vocalBalance:cancelInstall"),
+    /**
+     * 订阅安装进度与可听分轨状态
+     * @param callback - 主窗口的状态回调
+     * @returns 取消订阅的方法
+     */
+    onStateChanged: (callback: (state: VocalBalanceState) => void) =>
+      subscribe("vocalBalance:state", callback),
+  },
   automix: {
     /**
      * 查询分析组件状态，不触发下载
@@ -346,6 +373,7 @@ const api = {
     removeScanDir: (dir: string) => ipcRenderer.invoke("library:removeScanDir", dir),
     // 获取已配置的扫描目录
     getScanDirs: () => ipcRenderer.invoke("library:getScanDirs"),
+    getScannedFolders: () => ipcRenderer.invoke("library:getScannedFolders"),
     // 删除曲目文件并从数据库移除
     deleteTracks: (paths: string[]) => ipcRenderer.invoke("library:deleteTracks", paths),
     // 读取本地文件的可编辑标签
@@ -502,6 +530,8 @@ const api = {
     pickAndInstall: () => ipcRenderer.invoke("plugin:pickAndInstall"),
     // 从远端 URL 下载并导入
     installFromUrl: (url: string) => ipcRenderer.invoke("plugin:installFromUrl", url),
+    installFromMarket: (id: string, version: string) =>
+      ipcRenderer.invoke("plugin:installFromMarket", id, version),
     // 卸载
     uninstall: (id: string) => ipcRenderer.invoke("plugin:uninstall", id),
     // 启用/禁用
@@ -608,6 +638,7 @@ const api = {
   comments: {
     sources: () => ipcRenderer.invoke("comments:sources"),
     get: (args: MusicCommentQuery) => ipcRenderer.invoke("comments:get", args),
+    replies: (args: MusicCommentRepliesQuery) => ipcRenderer.invoke("comments:replies", args),
   },
   download: {
     // 入队下载
