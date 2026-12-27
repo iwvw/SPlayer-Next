@@ -35,10 +35,67 @@ const state: VocalBalanceState = {
   status: "idle",
 };
 let download: AbortController | undefined;
+let check: Promise<boolean> | undefined;
+let verified = false;
+let installation: Promise<void> | undefined;
+let removing = false;
 
 /** 将当前偏向和模型状态同步到主窗口 */
 const publish = (): void => {
   sendToMain("vocalBalance:state", { ...state });
+};
+
+/**
+ * 同步已核验的模型状态及下载进度
+ * @param ready - 安装文件是否可用
+ * @returns 核验结果
+ */
+const setInstalled = (ready: boolean): boolean => {
+  state.component = ready ? "ready" : "missing";
+  state.received = ready ? state.total : 0;
+  check = Promise.resolve(ready);
+  return ready;
+};
+
+/**
+ * 复用安装状态，首次调节时才核对完整内容
+ * @param verify - 是否即将启动推理
+ * @returns 模型是否可用
+ */
+const inspect = async (verify = false): Promise<boolean> => {
+  if (!supported || !store.get("system.vocalSeparationEnabled")) return false;
+  if (verify && check && !verified) await check;
+  if (!check || (verify && !verified && state.component === "ready")) {
+    verified = verify;
+    check = hasVocalModels(verify).then(setInstalled);
+  }
+  return check;
+};
+
+/** 读取人声平衡当前状态与组件状态 */
+export const getVocalBalanceState = async (): Promise<VocalBalanceState> => {
+  await inspect();
+  return { ...state };
+};
+
+/**
+ * 设置人声偏向，校验逻辑与界面入口共用
+ * @param value - 从伴奏端负一到人声端正一的偏向值
+ * @returns 设置后的状态
+ */
+export const setVocalBalance = async (value: number): Promise<VocalBalanceState> => {
+  if (!Number.isFinite(value) || Math.abs(value) > 1) throw new Error("无效的人声偏向");
+  if (value !== 0) {
+    await inspect(true);
+    if (!store.get("system.vocalSeparationEnabled")) throw new Error("人声分离已关闭");
+    if (removing) throw new Error("模型正在移除");
+    if (state.component !== "ready") {
+      publish();
+      throw new Error("请先安装人声分离组件");
+    }
+  } else if (!state.balance) return { ...state };
+  applyBalance(value);
+  return { ...state };
 };
 
 /**
@@ -145,35 +202,6 @@ export const activeVocals = () => (state.balance ? playback : undefined);
 
 /** 注册独立的模型安装与人声调节入口，首次使用时才检查磁盘 */
 export const registerVocalBalanceIpc = (): void => {
-  let check: Promise<boolean> | undefined;
-  let verified = false;
-  let installation: Promise<void> | undefined;
-  let removing = false;
-  /**
-   * 同步已核验的模型状态及下载进度
-   * @param ready - 安装文件是否可用
-   * @returns 核验结果
-   */
-  const setInstalled = (ready: boolean): boolean => {
-    state.component = ready ? "ready" : "missing";
-    state.received = ready ? state.total : 0;
-    check = Promise.resolve(ready);
-    return ready;
-  };
-  /**
-   * 复用安装状态，首次调节时才核对完整内容
-   * @param verify - 是否即将启动推理
-   * @returns 模型是否可用
-   */
-  const inspect = async (verify = false): Promise<boolean> => {
-    if (!supported || !store.get("system.vocalSeparationEnabled")) return false;
-    if (verify && check && !verified) await check;
-    if (!check || (verify && !verified && state.component === "ready")) {
-      verified = verify;
-      check = hasVocalModels(verify).then(setInstalled);
-    }
-    return check;
-  };
   onVocalStatus((status) => {
     state.status = status;
     if (removing) return;
@@ -201,23 +229,8 @@ export const registerVocalBalanceIpc = (): void => {
     resetVocalPlayback(true);
     if (idle) publish();
   });
-  ipcMain.handle("vocalBalance:getState", async () => {
-    await inspect();
-    return { ...state };
-  });
-  ipcMain.handle("vocalBalance:setBalance", async (_event, value: number) => {
-    if (!Number.isFinite(value) || Math.abs(value) > 1) throw new Error("无效的人声偏向");
-    if (value !== 0) {
-      await inspect(true);
-      if (!store.get("system.vocalSeparationEnabled")) throw new Error("人声分离已关闭");
-      if (removing) throw new Error("模型正在移除");
-      if (state.component !== "ready") {
-        publish();
-        throw new Error("请先安装人声分离组件");
-      }
-    } else if (!state.balance) return;
-    applyBalance(value);
-  });
+  ipcMain.handle("vocalBalance:getState", () => getVocalBalanceState());
+  ipcMain.handle("vocalBalance:setBalance", (_event, value: number) => setVocalBalance(value));
   ipcMain.handle("vocalBalance:install", () => {
     if (!store.get("system.vocalSeparationEnabled")) throw new Error("人声分离已关闭");
     if (removing) throw new Error("模型正在移除");

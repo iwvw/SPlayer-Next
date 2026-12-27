@@ -22,6 +22,7 @@ import type {
   PlaybackStatusSnapshot,
   PlaybackQueueOptions,
   PlaybackQueueSnapshot,
+  PlaybackLikedSnapshot,
 } from "@shared/types/music";
 import { getTrayPlayMode } from "@main/services/tray";
 
@@ -75,6 +76,23 @@ const getQueue = async (options: PlaybackQueueOptions = {}): Promise<PlaybackQue
 };
 
 /**
+ * 读取主窗口的本地喜欢歌曲分页
+ * @param options - 偏移与返回条数
+ * @returns 喜欢歌曲快照
+ */
+const getLikedTracks = async (
+  options: PlaybackQueueOptions = {},
+): Promise<PlaybackLikedSnapshot> => {
+  const query = queueQuerySchema.parse(options);
+  const requestId = randomUUID();
+  return requestPlayback(
+    { type: "getLikedTracks", data: { requestId, ...query } },
+    `player:liked-response:${requestId}`,
+    5000,
+  );
+};
+
+/**
  * 外部定位与进度条共用换源流程，完成后回传实际结果
  * @param positionMs - 目标位置（毫秒）
  */
@@ -90,6 +108,7 @@ const seek = async (positionMs: number): Promise<void> => {
 
 export const playerControl = {
   getQueue,
+  getLikedTracks,
   /**
    * 保存主窗口同步的队列索引，供各外部入口共用
    * @param index - 当前队列索引，无当前队列项时为 -1
@@ -145,6 +164,10 @@ export const playerControl = {
     sendToMain("player:event", { type: "playQueue", data: { tracks } }),
   addToQueue: (tracks: Track[], position: "next" | "end"): void =>
     sendToMain("player:event", { type: "addToQueue", data: { tracks, position } }),
+  removeFromQueue: (index: number): void =>
+    sendToMain("player:event", { type: "removeFromQueue", data: { index } }),
+  moveInQueue: (fromIndex: number, toIndex: number): void =>
+    sendToMain("player:event", { type: "moveInQueue", data: { fromIndex, toIndex } }),
   seek,
   setVolume: (volume: number): void => getPlayer().setVolume(volume),
   /** 当前播放进度（毫秒） */

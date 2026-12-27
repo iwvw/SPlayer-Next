@@ -1,4 +1,5 @@
 import { queueEntries } from "@/stores/queue";
+import { useLibraryStore } from "@/stores/library";
 import type { PlayerEvent } from "@shared/types/player";
 import i18n from "@/i18n";
 import { toast } from "@/composables/useToast";
@@ -22,6 +23,7 @@ import {
   invalidatePlaybackOperation,
   isSmartTransitionActive,
   isSeeking,
+  moveInQueue,
   nextTrack,
   pause,
   play,
@@ -31,6 +33,7 @@ import {
   prevTrack,
   recoverFromSourceFailure,
   refreshDevices,
+  removeFromQueue,
   restartCurrentTrack,
   seek,
   setRepeatMode,
@@ -216,6 +219,27 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
     case "addToQueue":
       insertManyToQueue(event.data.tracks, event.data.position);
       break;
+    case "removeFromQueue":
+      await removeFromQueue(event.data.index);
+      break;
+    case "moveInQueue":
+      moveInQueue(event.data.fromIndex, event.data.toIndex);
+      break;
+    case "getLikedTracks": {
+      const { requestId, offset, limit } = event.data;
+      const library = useLibraryStore();
+      if (!library.initialized) await library.load();
+      const byId = new Map(library.tracks.map((item) => [item.id, item]));
+      const liked = library.likedOrderedIds
+        .map((id) => byId.get(id))
+        .filter((item): item is NonNullable<typeof item> => item !== undefined);
+      window.api.player.respondLiked(requestId, {
+        tracks: liked.slice(offset, offset + limit),
+        total: liked.length,
+        offset,
+      });
+      break;
+    }
     case "toggleLike":
       await useFavorite().toggle(useMediaStore().track);
       break;

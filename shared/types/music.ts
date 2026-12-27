@@ -28,6 +28,12 @@ export interface PlaybackQueueSnapshot {
   offset: number;
 }
 
+export interface PlaybackLikedSnapshot {
+  tracks: Track[];
+  total: number;
+  offset: number;
+}
+
 export interface OnlineSearchOptions {
   platform: Platform;
   query: string;

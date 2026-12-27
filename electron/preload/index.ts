@@ -1,6 +1,6 @@
 import os from "os";
 import type { LyricFormat } from "lyric-kit";
-import type { PlaybackQueueSnapshot } from "@shared/types/music";
+import type { PlaybackLikedSnapshot, PlaybackQueueSnapshot } from "@shared/types/music";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import type {
@@ -274,6 +274,8 @@ const api = {
      */
     respondQueue: (requestId: string, snapshot: PlaybackQueueSnapshot) =>
       ipcRenderer.send(`player:queue-response:${requestId}`, snapshot),
+    respondLiked: (requestId: string, snapshot: PlaybackLikedSnapshot) =>
+      ipcRenderer.send(`player:liked-response:${requestId}`, snapshot),
     /**
      * 回传外部定位请求的结果
      * @param requestId - 定位请求标识

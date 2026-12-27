@@ -11,6 +11,7 @@ import { app as electronApp } from "electron";
 import { ZodError, z } from "zod/v4";
 import * as nowPlaying from "@main/services/nowPlaying";
 import { playerControl } from "@main/services/playerControl";
+import { getVocalBalanceState, setVocalBalance } from "@main/ipc/vocalBalance";
 import {
   getAlbumList,
   getAlbumTracks,
@@ -218,6 +219,70 @@ export const buildRoutes = (): Hono => {
     const position = body?.position === "end" ? "end" : "next";
     playerControl.addToQueue(parsed.data, position);
     return c.json({ ok: true, count: parsed.data.length, position });
+  });
+
+  /** 从队列移除指定位置 */
+  api.post("/queue/remove", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { index?: unknown } | null;
+    const index = Number(body?.index);
+    if (!Number.isInteger(index) || index < 0) {
+      return c.json({ error: "index (integer, >=0) required" }, 400);
+    }
+    playerControl.removeFromQueue(index);
+    return c.json({ ok: true, index });
+  });
+
+  /** 移动队列中的曲目位置 */
+  api.post("/queue/move", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      fromIndex?: unknown;
+      toIndex?: unknown;
+    } | null;
+    const fromIndex = Number(body?.fromIndex);
+    const toIndex = Number(body?.toIndex);
+    if (
+      !Number.isInteger(fromIndex) ||
+      fromIndex < 0 ||
+      !Number.isInteger(toIndex) ||
+      toIndex < 0
+    ) {
+      return c.json({ error: "fromIndex and toIndex (integer, >=0) required" }, 400);
+    }
+    playerControl.moveInQueue(fromIndex, toIndex);
+    return c.json({ ok: true, fromIndex, toIndex });
+  });
+
+  /** 本地喜欢歌曲分页 */
+  api.get("/liked-tracks", async (c) => {
+    const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
+    const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
+    try {
+      return c.json(await playerControl.getLikedTracks({ offset, limit }));
+    } catch (error) {
+      return fail(c, error);
+    }
+  });
+
+  /** 人声平衡状态与调节 */
+  api.get("/vocal-balance", async (c) => {
+    try {
+      return c.json(await getVocalBalanceState());
+    } catch (error) {
+      return fail(c, error);
+    }
+  });
+
+  api.post("/vocal-balance", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { balance?: unknown } | null;
+    const balance = Number(body?.balance);
+    if (!Number.isFinite(balance) || Math.abs(balance) > 1) {
+      return c.json({ error: "balance (number, -1..1) required" }, 400);
+    }
+    try {
+      return c.json(await setVocalBalance(balance));
+    } catch (error) {
+      return fail(c, error);
+    }
   });
 
   /** 调整当前曲目的歌词偏移 */

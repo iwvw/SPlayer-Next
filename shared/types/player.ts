@@ -1,4 +1,4 @@
-import type { PlaybackQueueSnapshot } from "./music";
+import type { PlaybackLikedSnapshot, PlaybackQueueSnapshot } from "./music";
 import type { LyricFormat } from "lyric-kit";
 
 import type { Platform } from "./platform";
@@ -268,6 +268,9 @@ export type PlayerEvent =
   | { type: "setRepeat"; data: { mode: RepeatMode } }
   | { type: "getQueue"; data: { requestId: string; offset: number; limit: number } }
   | { type: "addToQueue"; data: { tracks: Track[]; position: "next" | "end" } }
+  | { type: "removeFromQueue"; data: { index: number } }
+  | { type: "moveInQueue"; data: { fromIndex: number; toIndex: number } }
+  | { type: "getLikedTracks"; data: { requestId: string; offset: number; limit: number } }
   | { type: "toggleLike" }
   | { type: "fftData"; data: FftData }
   | { type: "error"; error: string }
@@ -455,6 +458,8 @@ export interface PlayerApi {
    * @param snapshot - 队列分页及当前播放索引
    */
   respondQueue: (requestId: string, snapshot: PlaybackQueueSnapshot) => void;
+  /** 回传主进程请求的本地喜欢歌曲分页 */
+  respondLiked: (requestId: string, snapshot: PlaybackLikedSnapshot) => void;
   /** 回传外部定位请求的最终结果 */
   respondSeek: (requestId: string, success: boolean) => void;
   /** 订阅播放事件 */
