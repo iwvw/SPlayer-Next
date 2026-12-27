@@ -82,6 +82,14 @@ const VALIDATE_CHANNELS_MAP = {
   nightly: ["nightly"],
 };
 
+const listManifestSuffixes = (outDir, channel) => {
+  const base = path.join(outDir, `${channel}.yml`);
+  if (!fs.existsSync(base)) throw new Error(`缺少更新清单: ${channel}.yml`);
+  return MANIFEST_SUFFIXES.filter((suffix) =>
+    fs.existsSync(path.join(outDir, `${channel}${suffix}.yml`)),
+  );
+};
+
 /**
  * 为更不稳定的订阅通道创建清单别名
  * @param {string} outDir - 发布资源目录
@@ -89,9 +97,8 @@ const VALIDATE_CHANNELS_MAP = {
  */
 const createChannelAliases = (outDir, channel) => {
   const aliases = ALIAS_CHANNELS_MAP[channel] ?? [];
-  for (const suffix of MANIFEST_SUFFIXES) {
+  for (const suffix of listManifestSuffixes(outDir, channel)) {
     const source = path.join(outDir, `${channel}${suffix}.yml`);
-    if (!fs.existsSync(source)) throw new Error(`缺少更新清单: ${path.basename(source)}`);
     for (const alias of aliases) {
       fs.copyFileSync(source, path.join(outDir, `${alias}${suffix}.yml`));
     }
@@ -107,11 +114,9 @@ const createChannelAliases = (outDir, channel) => {
 const validateManifests = (outDir, version, channel) => {
   const channels = VALIDATE_CHANNELS_MAP[channel] ?? [channel];
   for (const current of channels) {
-    for (const suffix of MANIFEST_SUFFIXES) {
+    for (const suffix of listManifestSuffixes(outDir, current)) {
       const name = `${current}${suffix}.yml`;
       const filePath = path.join(outDir, name);
-      if (!fs.existsSync(filePath)) throw new Error(`缺少更新清单: ${name}`);
-
       const doc = yaml.load(fs.readFileSync(filePath, "utf8"));
       if (doc.version !== version) throw new Error(`${name} 的版本不是 ${version}`);
       if (!Array.isArray(doc.files) || doc.files.length === 0) {
@@ -166,7 +171,7 @@ const prepareReleaseAssets = (srcDir, outDir, version, releaseNotes) => {
   }
 
   if (releaseNotes !== undefined) {
-    for (const suffix of MANIFEST_SUFFIXES) {
+    for (const suffix of listManifestSuffixes(outDir, channel)) {
       const manifest = path.join(outDir, `${channel}${suffix}.yml`);
       const doc = yaml.load(fs.readFileSync(manifest, "utf8"));
       doc.releaseNotes = releaseNotes;
